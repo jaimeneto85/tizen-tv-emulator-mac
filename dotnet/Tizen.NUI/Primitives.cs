@@ -1,6 +1,7 @@
 namespace Tizen.NUI;
 
 public enum DisposeTypes { Explicit, Implicit }
+public enum ClippingModeType { Disabled, ClipChildren, ClipToBoundingBox }
 public class Disposable : IDisposable
 {
     protected bool disposed;

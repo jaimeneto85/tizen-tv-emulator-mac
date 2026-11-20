@@ -79,6 +79,7 @@ public class View : Container
     public string Name { get => Get("name",""); set => Set("name",value); }
     public bool Visibility => Get("visible",true);
     public float Opacity { get => Get("opacity",1f); set => Set("opacity",value); }
+    public ClippingModeType ClippingMode { get => Get("clip",false) ? ClippingModeType.ClipToBoundingBox : ClippingModeType.Disabled; set => Set("clip",value != ClippingModeType.Disabled); }
     public float BorderlineWidth { get => Get("borderlineWidth",0f); set { Set("borderlineWidth",value); UpdateBorder(); } }
     public bool Focusable { get => Get("focusable",false); set => Set("focusable",value); }
     View? leftFocusable;
