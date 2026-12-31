@@ -1,7 +1,7 @@
 {
     "name": "tizen-tv-emulator-mac",
     "private": true,
-    "version": "0.1.0",
+    "version": "0.5.0",
     "description": "Open-source Tizen TV web-app emulator for macOS, including Apple Silicon",
     "license": "MIT",
     "type": "module",

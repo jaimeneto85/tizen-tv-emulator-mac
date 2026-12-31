@@ -1,3 +1,4 @@
+import { version } from './version.js';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
@@ -285,7 +286,7 @@ export async function runMcpServer(home: string, env: NodeJS.ProcessEnv = proces
                 result: {
                     protocolVersion: typeof params?.protocolVersion === 'string' ? params.protocolVersion : '2024-11-05',
                     capabilities: { tools: {} },
-                    serverInfo: { name: 'tvemu', version: '0.1.0' },
+                    serverInfo: { name: 'tvemu', version },
                     instructions:
                         'Drive a Samsung Smart TV emulator. Start with tv_start, navigate with tv_key (the result is the new screen), read with tv_screen, and prefer tv_wait over sleeping.',
                 },

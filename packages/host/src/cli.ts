@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { version } from './version.js';
 import { randomBytes } from 'node:crypto';
 import { constants as fsConstants } from 'node:fs';
 import { access, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
@@ -447,6 +448,10 @@ async function runDetached(home: string, command: 'start' | 'run', args: string[
 export async function runCli(argv: string[], io: CliIo = DEFAULT_IO, inputEnv: NodeJS.ProcessEnv = process.env): Promise<number> {
     let env = inputEnv;
     const command = argv[0];
+    if (command === '--version' || command === '-v') {
+        io.stdout(version);
+        return 0;
+    }
     if (!command || command === '--help' || command === '-h' || command === 'help') {
         io.stdout(usageText());
         return 0;
