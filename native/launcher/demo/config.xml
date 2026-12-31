@@ -1,0 +1,5 @@
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="https://example.org/tvemu/demo" version="1.0.0">
+  <tizen:application id="TvemuDemo1.Remote" package="TvemuDemo1" required_version="6.0"/>
+  <content src="index.html"/>
+  <name>tvemu Demo</name>
+</widget>

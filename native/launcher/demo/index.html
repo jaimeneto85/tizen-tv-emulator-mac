@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>tvemu</title>
+<style>
+body{margin:0;height:100vh;display:grid;place-content:center;text-align:center;color:#f4fafc;font:36px system-ui;background:radial-gradient(ellipse at top,#143857,#08111d 75%)}
+b{color:#74f2d3;letter-spacing:.2em;font-size:28px}
+h1{font-size:88px;margin:32px 0 8px;letter-spacing:-.04em}
+p{color:#bfd1e3}
+nav{display:flex;gap:32px;justify-content:center;margin:58px 0}
+button{background:#20374e;color:inherit;font:600 56px system-ui;border:5px solid transparent;border-radius:32px;width:164px;height:150px}
+button:focus{outline:none;border-color:#74f2d3;background:#123d42}
+button.active{background:#74f2d3;color:#0c202c}
+output{height:60px;color:#74f2d3}
+</style>
+<b>TVEMU</b><h1>Try your remote</h1><p>Use the arrows to move. Press OK to select.</p>
+<nav><button>01</button><button>02</button><button>03</button><button>04</button></nav>
+<output aria-live="polite"></output>
+<script>
+const buttons = Array.from(document.querySelectorAll('button'))
+const output = document.querySelector('output')
+buttons.forEach(button => button.onclick = () => {
+    buttons.forEach(item => item.classList.toggle('active', item === button))
+    output.textContent = (output.lang === 'pt-BR' ? 'Selecionado ' : 'Selected ') + button.textContent
+})
+buttons[0].focus()
+document.addEventListener('keydown', event => {
+    const step = {37:-1,38:-1,39:1,40:1}[event.keyCode]
+    if (step) {
+        event.preventDefault()
+        buttons[(buttons.indexOf(document.activeElement) + step + buttons.length) % buttons.length].focus()
+    } else if (event.keyCode === 13) {
+        event.preventDefault()
+        document.activeElement.click()
+    }
+})
+if (navigator.language.startsWith('pt')) {
+    document.documentElement.lang = 'pt-BR'
+    document.querySelector('h1').textContent = 'Teste seu controle'
+    document.querySelector('p').textContent = 'Navegue com as setas e pressione OK para selecionar.'
+    output.lang = 'pt-BR'
+}
+</script></html>
