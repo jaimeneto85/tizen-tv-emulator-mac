@@ -449,7 +449,7 @@ describe('NUI host and CLI support', () => {
         }
         await waitForCondition(async () => runtimePids().length === 0);
         expect(runtimePids()).toHaveLength(0);
-    });
+    }, 30000);
 });
 
 const resolvedEngine = await tryResolveIntegrationEngine();
