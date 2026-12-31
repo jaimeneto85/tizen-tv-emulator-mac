@@ -1,3 +1,4 @@
+import { mountDisplay, usesLocalKeyboard } from './display.js';
 import type {
     KeyAction,
     RemoteKeyName,
@@ -176,6 +177,10 @@ export function createRemoteUiController(
             }
         };
 
+        const onClick = (event: MouseEvent) => {
+            if (event.detail === 0) sendKey(key, 'press');
+        };
+        button.addEventListener('click', onClick);
         button.addEventListener('mousedown', onMouseDown);
         button.addEventListener('mouseup', onMouseUp);
         button.addEventListener('mouseleave', onMouseLeave);
@@ -184,6 +189,7 @@ export function createRemoteUiController(
         button.addEventListener('touchcancel', onTouchEnd);
 
         buttonCleanups.push(() => {
+            button.removeEventListener('click', onClick);
             button.removeEventListener('mousedown', onMouseDown);
             button.removeEventListener('mouseup', onMouseUp);
             button.removeEventListener('mouseleave', onMouseLeave);
@@ -203,10 +209,7 @@ export function createRemoteUiController(
     terminateBtn?.addEventListener('click', onTerminateClick);
 
     const onKeyDown = (event: KeyboardEvent) => {
-        const target = event.target as HTMLElement | null;
-        if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
-            return;
-        }
+        if (usesLocalKeyboard(event)) return;
         const mapped = mapKeyboardEvent(event);
         if (!mapped) {
             return;
@@ -426,5 +429,7 @@ export function connectRemoteUi(options?: {
 }
 
 if (typeof document !== 'undefined' && document.getElementById('remote-root')) {
+    const token = new URLSearchParams(location.hash.slice(1)).get('display');
+    if (token) mountDisplay(token);
     connectRemoteUi();
 }

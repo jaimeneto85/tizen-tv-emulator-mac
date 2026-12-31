@@ -69,6 +69,11 @@ export function createChromiumEngine(options: ChromiumEngineOptions): Engine {
     let exitNotified = false;
     let milestone: number | null = null;
     let forceSyntheticKeys = false;
+    let displaySize = { width: 0, height: 0 };
+    let editing = false;
+    let editingListener: ((active: boolean) => void) | undefined;
+    let firstFrameTimer: NodeJS.Timeout | undefined;
+    let frameListener: ((frame: Buffer) => void) | null = null;
 
     const bindingListeners = new Set<(message: BridgeRequest) => void>();
     const exitListeners = new Set<(reason: string) => void>();
@@ -198,6 +203,7 @@ export function createChromiumEngine(options: ChromiumEngineOptions): Engine {
                 milestone,
             });
 
+            if (startOptions.liveDisplay) args.push('--force-device-scale-factor=1', '--disable-infobars', '--test-type');
             let announcedEndpoint: DevToolsEndpoint | null = null;
             const spawned = spawn(options.executablePath, args, {
                 stdio: ['ignore', 'pipe', 'pipe'],
@@ -251,6 +257,14 @@ export function createChromiumEngine(options: ChromiumEngineOptions): Engine {
                 }
             });
 
+            client.on('Page.screencastFrame', ({ sessionId, data }) => {
+                void client.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
+                if (client === cdp && frameListener && typeof data === 'string') {
+                    clearTimeout(firstFrameTimer);
+                    firstFrameTimer = undefined;
+                    frameListener(Buffer.from(data, 'base64'));
+                }
+            });
             await client.send('Page.enable');
             await client.send('Runtime.enable');
             await client.send('Network.enable');
@@ -259,6 +273,18 @@ export function createChromiumEngine(options: ChromiumEngineOptions): Engine {
                 userAgent: startOptions.profile.userAgent,
             });
 
+            if (startOptions.liveDisplay && milestone >= 112) {
+                try {
+                    const { windowId } = await client.send<{ windowId: number }>('Browser.getWindowForTarget');
+                    const inset = await evaluateExpression<number>('Math.max(outerHeight - innerHeight, 0)');
+                    await client.send('Browser.setWindowBounds', {
+                        windowId,
+                        bounds: { width: startOptions.profile.width, height: startOptions.profile.height + inset },
+                    });
+                } catch {
+                    logLine('[display] Window bounds unavailable, applying device metrics only');
+                }
+            }
             const scale = startOptions.scale ?? 1;
             const metricsParams: Record<string, unknown> = {
                 width: startOptions.profile.width,
@@ -284,7 +310,32 @@ export function createChromiumEngine(options: ChromiumEngineOptions): Engine {
                 ).catch(() => {});
             }
 
+            if (startOptions.liveDisplay) {
+                displaySize = { width: startOptions.profile.width, height: startOptions.profile.height };
+                await client.send('Runtime.addBinding', { name: '__tvemuEditorFocus' });
+                await client.send('Page.addScriptToEvaluateOnNewDocument', {
+                    source: `(function () {
+                        if (window !== window.top) return;
+                        function report() {
+                            var target = document.activeElement;
+                            var editable = target && (target.isContentEditable || (
+                                !target.readOnly && !target.disabled && (target.tagName === 'TEXTAREA' ||
+                                (target.tagName === 'INPUT' && ['text', 'search', 'email', 'tel', 'url', 'password', 'number'].includes(target.type)))
+                            ));
+                            window.__tvemuEditorFocus(editable ? 'on' : 'off');
+                        }
+                        document.addEventListener('focusin', report, true);
+                        document.addEventListener('focusout', report, true);
+                        document.addEventListener('DOMContentLoaded', report);
+                    })();`,
+                });
+            }
             client.on('Runtime.bindingCalled', (params) => {
+                if (params.name === '__tvemuEditorFocus' && startOptions.liveDisplay) {
+                    editing = params.payload === 'on';
+                    editingListener?.(editing);
+                    return;
+                }
                 if (params.name !== BRIDGE_SEND_BINDING || typeof params.payload !== 'string') {
                     return;
                 }
@@ -390,6 +441,56 @@ export function createChromiumEngine(options: ChromiumEngineOptions): Engine {
             );
         },
 
+        async clickDisplay(x, y): Promise<void> {
+            const client = cdp;
+            if (!client) throw new Error('Engine is not started');
+            const point = {
+                x: Math.floor(x * displaySize.width),
+                y: Math.floor(y * displaySize.height),
+                button: 'left',
+                clickCount: 1,
+            };
+            await client.send('Input.dispatchMouseEvent', { ...point, type: 'mousePressed', buttons: 1 });
+            await client.send('Input.dispatchMouseEvent', { ...point, type: 'mouseReleased', buttons: 0 });
+        },
+
+        async editDisplay(key): Promise<void> {
+            if (!cdp || !editing) return;
+            const client = cdp;
+            const erase = key === 'Backspace' || key === 'Delete';
+            const keyCode = erase ? (key === 'Backspace' ? 8 : 46) : (/^[a-z]$/i.test(key) ? key.toUpperCase().charCodeAt(0) : 0);
+            const fields = { key, windowsVirtualKeyCode: keyCode };
+            const action = erase
+                ? { type: 'rawKeyDown', commands: [key === 'Backspace' ? 'DeleteBackward' : 'DeleteForward'] }
+                : { type: 'keyDown', text: key };
+            await client.send('Input.dispatchKeyEvent', { ...fields, ...action });
+            await client.send('Input.dispatchKeyEvent', { ...fields, type: 'keyUp' });
+        },
+
+        async setFrameListener(listener, onEditing): Promise<void> {
+            clearTimeout(firstFrameTimer);
+            firstFrameTimer = undefined;
+            editingListener = onEditing;
+            if (editing) onEditing?.(true);
+            const client = cdp;
+            if (!client) throw new Error('Engine is not started');
+            const wasStreaming = Boolean(frameListener);
+            frameListener = listener;
+            if (wasStreaming) await client.send('Page.stopScreencast');
+            if (listener && frameListener === listener && client === cdp) {
+                const timer = setTimeout(() => {
+                    void client.send<{ data: string }>('Page.captureScreenshot', { format: 'jpeg', quality: 90 })
+                        .then(({ data }) => {
+                            if (firstFrameTimer === timer && frameListener === listener && client === cdp) {
+                                listener(Buffer.from(data, 'base64'));
+                            }
+                        }).catch(() => {});
+                }, 500).unref();
+                firstFrameTimer = timer;
+                await client.send('Page.startScreencast', { format: 'jpeg', quality: 90, everyNthFrame: 1 });
+            }
+        },
+
         async screenshot(): Promise<Buffer> {
             if (!cdp) {
                 throw new Error('Engine is not started');
@@ -404,6 +505,11 @@ export function createChromiumEngine(options: ChromiumEngineOptions): Engine {
 
         async stop(): Promise<void> {
             stopping = true;
+            clearTimeout(firstFrameTimer);
+            firstFrameTimer = undefined;
+            editing = false;
+            editingListener = undefined;
+            frameListener = null;
             const activeClient = cdp;
             const activeChild = child;
             cdp = null;

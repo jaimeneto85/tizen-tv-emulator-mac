@@ -382,3 +382,136 @@ body {
         padding: 12px 10px 16px;
     }
 }
+
+[hidden] {
+    display: none !important;
+}
+
+.with-display {
+    height: 100vh;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 36px 284px;
+    grid-template-rows: 100%;
+    background: #0a0d12;
+}
+
+.with-display.remote-hidden {
+    grid-template-columns: minmax(0, 1fr) 36px;
+}
+
+#tv-stage {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+#tv-screen {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+#tv-status {
+    color: var(--text-muted);
+    padding: 16px;
+    text-align: center;
+}
+
+#toggle-remote {
+    align-self: start;
+    background: var(--bg-key);
+    color: var(--text-primary);
+    cursor: pointer;
+    border: 0;
+    border-radius: 8px;
+    height: 32px;
+    margin: 12px 2px;
+    padding: 6px;
+}
+
+#toggle-remote:hover {
+    background: var(--bg-key-hover);
+}
+
+.remote-hidden #toggle-remote svg {
+    transform: rotate(180deg);
+}
+
+.with-display .tvemu-shell {
+    width: 100%;
+    min-width: 0;
+    padding: 12px;
+    grid-template-columns: minmax(0, 1fr);
+    overflow: auto;
+    background: var(--bg-canvas);
+}
+
+.with-display .remote-handset {
+    padding: 12px;
+    border-radius: 18px;
+    gap: 9px;
+    box-shadow: none;
+}
+
+.with-display .remote-header {
+    order: -3;
+}
+
+.with-display .dpad-grid {
+    order: -2;
+}
+
+.with-display .nav-row {
+    order: -1;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 3px;
+}
+
+.with-display .remote-key {
+    padding: 4px 2px;
+    min-height: 33px;
+}
+
+.with-display .key-dpad,
+.with-display .key-enter {
+    min-height: 43px;
+}
+
+.with-display .rocker-band,
+.with-display .numpad-grid {
+    gap: 5px;
+}
+
+.with-display .numpad-grid .remote-key {
+    min-height: 29px;
+}
+
+.with-display .panel-card {
+    padding: 12px;
+}
+
+.with-display .remote-top-row .remote-key {
+    flex: 1;
+}
+
+@media (max-width: 600px) {
+    .with-display:not(.remote-hidden) {
+        grid-template-columns: minmax(0, 1fr) 36px 46vw;
+    }
+
+    .with-display .tvemu-shell {
+        padding: 6px;
+    }
+
+    .with-display .remote-handset {
+        min-width: 184px;
+        padding: 6px;
+    }
+
+    .with-display .nav-row {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}

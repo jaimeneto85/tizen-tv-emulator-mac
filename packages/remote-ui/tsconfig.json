@@ -2,6 +2,7 @@
     "extends": "../../tsconfig.base.json",
     "compilerOptions": {
         "outDir": "dist",
+        "target": "ES2018",
         "rootDir": "src",
         "lib": ["ES2022", "DOM", "DOM.Iterable"]
     },

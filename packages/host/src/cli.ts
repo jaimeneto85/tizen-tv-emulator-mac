@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { constants as fsConstants } from 'node:fs';
 import { access, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer as createNetServer } from 'node:net';
@@ -85,40 +86,50 @@ function usageText(): string {
     ].join('\n');
 }
 
-async function openRemoteUiWindow(
+async function openEmulatorWindow(
     home: string,
     profile: DeviceProfile,
     remoteUrl: string,
+    displayToken: string,
+    scale: number | undefined,
     io: CliIo,
     env: NodeJS.ProcessEnv,
-): Promise<ChildProcess | null> {
-    let executablePath: string;
-    try {
-        const resolved = await resolveEngine(profile.chromiumMilestone, { home, env });
-        executablePath = resolved.executablePath;
-    } catch {
-        io.stderr(`[cli] remote UI window skipped (no Chromium binary for milestone ${profile.chromiumMilestone}); open ${remoteUrl}`);
-        return null;
-    }
+): Promise<ChildProcess> {
+    const shellMilestone = Math.max(...ENGINE_REGISTRY.map((entry) => entry.milestone));
+    const shell = await resolveEngine(shellMilestone, { home, env })
+        .catch(() => resolveEngine(profile.chromiumMilestone, { home, env }));
+    const executablePath = shell.executablePath;
+    const debug = env.TVEMU_DEBUG_WINDOW === '1';
+    const bootstrapDir = await mkdtemp(path.join(os.tmpdir(), 'tvemu-window-'));
+    const remoteDataDir = debug ? path.join(home, 'profiles', '_remote') : path.join(bootstrapDir, 'profile');
+    if (debug) await cleanStaleUserDataLocks(remoteDataDir);
 
-    const remoteDataDir = path.join(home, 'profiles', '_remote');
-    await cleanStaleUserDataLocks(remoteDataDir);
-
+    const width = scale ? Math.round(profile.width * scale) + 320 : 1344;
+    const height = scale ? Math.round(profile.height * scale) + 48 : 818;
     const args = [
         `--user-data-dir=${remoteDataDir}`,
         '--no-first-run',
         '--no-default-browser-check',
         '--disable-features=Translate',
-        '--window-size=760,820',
+        '--disable-background-mode',
+        '--disable-infobars',
+        '--test-type',
+        '--disable-session-crashed-bubble',
+        `--window-size=${Math.max(width, 680)},${Math.max(height, 480)}`,
     ];
-    if (profile.chromiumMilestone <= 76) {
+    if (Number.parseInt(shell.version, 10) <= 76) {
         args.push('--no-sandbox');
     }
-    args.push(`--app=${remoteUrl}`);
+    if (debug) args.push('--remote-debugging-port=0');
+    const entry = path.join(bootstrapDir, 'index.html');
+    const destination = JSON.stringify(remoteUrl + '#display=' + displayToken);
+    await writeFile(entry, `<!doctype html><meta charset="utf-8"><title>tvemu</title><body style="background:#10141b"><script>location.replace(${destination})</script>`, { mode: 0o600 });
+    args.push(`--app=${pathToFileURL(entry).href}`);
 
     const child = spawn(executablePath, args, { stdio: 'ignore' });
+    child.once('close', () => void rm(bootstrapDir, { recursive: true, force: true }).catch(() => {}));
     child.on('error', (error) => {
-        io.stderr(`[cli] remote UI window error: ${error.message}`);
+        io.stderr(`[cli] emulator window error: ${error.message}`);
     });
     return child;
 }
@@ -128,6 +139,10 @@ function killRemoteChild(child: ChildProcess | null): void {
         return;
     }
     child.kill('SIGTERM');
+    const timeout = setTimeout(() => {
+        if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    }, 2000).unref();
+    child.once('close', () => clearTimeout(timeout));
 }
 
 function parseStartRunFlags(args: string[]): {
@@ -343,6 +358,7 @@ async function runForegroundHost(
     afterStart?: (host: TvemuHost) => Promise<void>,
 ): Promise<void> {
     let remoteChild: ChildProcess | null = null;
+    let initialConnection: NodeJS.Timeout | undefined;
     let hostRef: TvemuHost | null = null;
     let closed = false;
 
@@ -351,6 +367,7 @@ async function runForegroundHost(
             return;
         }
         closed = true;
+        clearTimeout(initialConnection);
         process.off('SIGINT', onSignal);
         process.off('SIGTERM', onSignal);
         killRemoteChild(remoteChild);
@@ -370,7 +387,11 @@ async function runForegroundHost(
         });
     };
 
+    const displayToken = flags.noRemote || flags.headless ? undefined : randomBytes(24).toString('hex');
     const host = createHost({
+        displayToken,
+        onDisplayClosed: onSignal,
+        onDisplayConnected: () => clearTimeout(initialConnection),
         home,
         profile,
         headless: flags.headless,
@@ -392,8 +413,16 @@ async function runForegroundHost(
         if (afterStart) {
             await afterStart(host);
         }
-        if (!flags.noRemote && !flags.headless) {
-            remoteChild = await openRemoteUiWindow(home, profile, host.urls().remote, io, env);
+        if (displayToken && !closed) {
+            initialConnection = setTimeout(() => {
+                io.stderr('[cli] The emulator window did not connect in 15 seconds');
+                void shutdown().finally(() => { process.exitCode = 1; });
+            }, 15000).unref();
+            remoteChild = await openEmulatorWindow(home, profile, host.urls().remote, displayToken, flags.scale, io, env);
+            remoteChild.once('close', () => {
+                if (!closed) onSignal();
+            });
+            if (closed) killRemoteChild(remoteChild);
         }
     } catch (error) {
         await shutdown();

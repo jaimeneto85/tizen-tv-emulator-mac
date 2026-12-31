@@ -11,6 +11,7 @@ import type {
 } from '@tvemu/protocol';
 import type { AppStore } from '@tvemu/wgt';
 import { WebSocket, WebSocketServer } from 'ws';
+import type { TvDisplay } from './display.js';
 import { contentTypeForPath, isHtmlPath } from './mime.js';
 
 export interface ControlResponse {
@@ -25,6 +26,7 @@ export interface HostHttpServerOptions {
     nuiAssetsDir?: string;
     profile: DeviceProfile;
     controlToken: string;
+    display?: TvDisplay;
     port?: number;
     getStateMessage: () => Promise<Extract<RemoteUiServerMessage, { type: 'state' }>>;
     getInitialLogs?: () => Array<Extract<RemoteUiServerMessage, { type: 'log' }>>;
@@ -611,6 +613,21 @@ export function createHostHttpServer(options: HostHttpServerOptions): HostHttpSe
                 const rawUrl = req.url ?? '/';
                 const queryIndex = rawUrl.indexOf('?');
                 const rawPath = queryIndex === -1 ? rawUrl : rawUrl.slice(0, queryIndex);
+                const display = options.display;
+                const origin = 'http://127.0.0.1:' + boundPort;
+                if (req.headers.origin && req.headers.origin !== origin) {
+                    socket.destroy();
+                    return;
+                }
+                if (rawPath === '/remote/display' && display &&
+                    req.headers.origin === origin && req.headers['sec-websocket-protocol'] === display.token) {
+                    wsServer.handleUpgrade(req, socket, head, (ws) => {
+                        sockets.add(ws);
+                        ws.on('close', () => sockets.delete(ws));
+                        display.connect(ws);
+                    });
+                    return;
+                }
                 if (rawPath !== '/remote/ws') {
                     socket.destroy();
                     return;
@@ -670,7 +687,7 @@ export function createHostHttpServer(options: HostHttpServerOptions): HostHttpSe
         broadcast(message: RemoteUiServerMessage): void {
             const payload = JSON.stringify(message);
             for (const socket of sockets) {
-                if (socket.readyState === WebSocket.OPEN) {
+                if (!socket.protocol && socket.readyState === WebSocket.OPEN) {
                     socket.send(payload);
                 }
             }

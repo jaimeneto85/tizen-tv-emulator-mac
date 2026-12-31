@@ -56,7 +56,7 @@ export function createMcpTools(home: string, env: NodeJS.ProcessEnv): ToolDefini
                 properties: {
                     target: { type: 'string', description: 'Path to a .wgt/.tpk package, or an installed app or package id.' },
                     profile: { type: 'string', description: 'Device profile, e.g. tizen-5.5 or tizen-10.0. Default: best available.' },
-                    visible: { type: 'boolean', description: 'Open a visible window and the remote control instead of running headless.' },
+                    visible: { type: 'boolean', description: 'Open one window with the live TV and a collapsible remote on the right.' },
                     mapOrigin: {
                         type: 'array',
                         items: { type: 'string' },

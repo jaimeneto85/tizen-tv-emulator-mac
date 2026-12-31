@@ -168,6 +168,7 @@ export interface EngineStartOptions {
     injectedScripts: string[];
     windowTitle?: string;
     headless?: boolean;
+    liveDisplay?: boolean;
     scale?: number;
 }
 
@@ -180,6 +181,9 @@ export interface Engine {
     resolveBinding(response: BridgeResponse): Promise<void>;
     emitEvent(event: BridgeEvent): Promise<void>;
     screenshot(): Promise<Buffer>;
+    setFrameListener?(listener: ((frame: Buffer) => void) | null, onEditing?: (editing: boolean) => void): Promise<void>;
+    clickDisplay?(x: number, y: number): Promise<void>;
+    editDisplay?(key: string): Promise<void>;
     onExit(listener: (reason: string) => void): void;
     stop(): Promise<void>;
 }

@@ -25,6 +25,16 @@ pnpm -r run build
 
 Invoke the CLI via `pnpm tvemu <command>` or `node packages/host/dist/cli.js <command>`.
 
+## TV and remote in one window
+
+By default `tvemu run` opens the live TV on the left and the remote on the right. Click the divider button to collapse or restore the controls without restarting the app. The remote starts expanded each time. Scroll inside the panel to launch other installed apps and inspect logs. Closing the window stops the emulator. `--headless` starts without a window and `--no-remote` uses the standalone app window.
+
+The TV runs in its own Chromium profile. The window prefers the latest registered Chromium milestone available locally (currently M130) for compatibility with modern macOS. The selected Tizen profile still controls the TV engine. The display uses local CDP frame events and a session-specific WebSocket. The viewer keeps only the newest pending frame. A static page with no initial frame receives one fallback capture after 500 ms. The ordinary remote URL printed by the CLI does not include the video stream.
+
+`--scale` sets the initial window size in the combined view. Resizing the window leaves the profile resolution unchanged. The CLI and MCP still capture the TV alone. To automate the combined window for local QA, launch with `TVEMU_DEBUG_WINDOW=1` and use `profiles/_remote/DevToolsActivePort` under `TVEMU_HOME`. Keep this option disabled outside local tests.
+
+On the tested Mac, the old M108 GUI process for `--profile tizen-8.0 --no-remote` exits with SIGTRAP. Run the same profile in the default combined view with M130 installed and collapse the remote to keep the M108 TV engine. For a standalone window, `--profile tizen-10.0 --no-remote` selects M130 for the TV itself.
+
 ## Quick Start
 
 1. Check your environment, Rosetta 2, port `26101`, `sdb`, and engine availability:
@@ -92,7 +102,7 @@ M69, M76, M85 and M130 have a verified SHA-256 in the registry; M94, M108 and M1
 1. Start an app with `pnpm tvemu run path/to/app.wgt` (add `--headless --no-remote` for CI/scripted runs).
 2. By default, only `ArrowLeft` (37), `ArrowUp` (38), `ArrowRight` (39), `ArrowDown` (40), `Enter` (13), and `Back` (10009) are delivered to the page.
 3. Other remote keys (such as `MediaPlayPause` (10252), color keys, or digits) are blocked by `@tvemu/tizen-api`'s capture-phase filter until the app calls `tizen.tvinputdevice.registerKey(name)`. Registered keys are reported to the host over the page bridge and undimmed in the remote UI.
-4. Drive navigation from the remote UI window or CLI:
+4. Drive navigation from the remote on the right or the CLI:
    - `pnpm tvemu key ArrowDown`
    - `pnpm tvemu key Enter`
    - `pnpm tvemu key MediaPlayPause`
@@ -124,7 +134,7 @@ Default device identity fields are generic non-Samsung placeholders shaped after
 
 | Command | Description |
 |---|---|
-| `tvemu start [options]` | Start the emulator host in the foreground and open the remote UI window (unless `--no-remote` or `--headless`). Options: `--profile <name>`, `--scale <n>`, `--headless`, `--no-sdb`, `--no-remote`, `--strict-engine`, `--set <key=value>`, `--detach`, `--map-origin <origin>=<local origin>`. |
+| `tvemu start [options]` | Start the emulator host in the foreground and open the TV with its remote (unless `--no-remote` or `--headless`). Options: `--profile <name>`, `--scale <n>`, `--headless`, `--no-sdb`, `--no-remote`, `--strict-engine`, `--set <key=value>`, `--detach`, `--map-origin <origin>=<local origin>`. |
 | `tvemu run <appId\|packageId\|file.wgt\|file.tpk> [options]` | Start the emulator if not already running, install the package if given a file, and launch the app. Same options as `start`. |
 | `tvemu install <file.wgt\|file.tpk>` | Install a `.wgt` or `.NET .tpk` package into the app store (detected by content; works offline or against a running instance). |
 | `tvemu uninstall <packageId>` | Uninstall an app by package ID. |

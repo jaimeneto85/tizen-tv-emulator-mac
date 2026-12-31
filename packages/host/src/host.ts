@@ -38,6 +38,7 @@ import {
 } from '@tvemu/protocol';
 import { remoteUiAssetsDir } from '@tvemu/remote-ui';
 import { createAppStore } from '@tvemu/wgt';
+import { TvDisplay } from './display.js';
 import { createHostHttpServer, type ControlResponse, type HostHttpServer } from './http-server.js';
 import {
     checkNuiRuntimeAvailable,
@@ -70,6 +71,9 @@ export interface CreateHostOptions {
     home: string;
     profile: DeviceProfile;
     headless?: boolean;
+    displayToken?: string;
+    onDisplayClosed?: () => void;
+    onDisplayConnected?: () => void;
     scale?: number;
     sdbPort?: number | false;
     uiPort?: number;
@@ -201,6 +205,7 @@ export function createHost(options: CreateHostOptions): TvemuHost {
         options.log?.(line);
     };
 
+    const display = options.displayToken && !options.headless ? new TvDisplay(options.displayToken, emitLog, options.onDisplayClosed, options.onDisplayConnected) : undefined;
     let started = false;
     let stopping = false;
     let running: InstalledApp | null = null;
@@ -404,6 +409,7 @@ export function createHost(options: CreateHostOptions): TvemuHost {
 
         engine.onExit((reason) => {
             if (activeEngine === engine) {
+                display?.attach(null);
                 activeEngine = null;
                 activeEngineManifestJson = null;
                 activeEngineIsTpk = false;
@@ -435,8 +441,9 @@ export function createHost(options: CreateHostOptions): TvemuHost {
             userDataDir,
             injectedScripts,
             windowTitle: app.manifest.name,
-            headless: options.headless,
-            scale: options.scale,
+            headless: display ? true : options.headless,
+            liveDisplay: Boolean(display),
+            scale: display ? 1 : options.scale,
         });
 
         activeEngine = engine;
@@ -465,6 +472,7 @@ export function createHost(options: CreateHostOptions): TvemuHost {
     }
 
     async function endRunningApp(): Promise<void> {
+        display?.attach(null);
         clearAllKeyRepeats();
         running = null;
         registeredKeys = [];
@@ -536,6 +544,7 @@ export function createHost(options: CreateHostOptions): TvemuHost {
         const targetUrl = resolveAppUrl(app, httpServer.port());
         try {
             await engine.navigate(targetUrl);
+            display?.attach(engine);
         } catch (error) {
             running = null;
             registeredKeys = [];
@@ -695,6 +704,7 @@ export function createHost(options: CreateHostOptions): TvemuHost {
             throw new Error(`App not found: ${appId}`);
         }
 
+        display?.attach(null);
         await stopActiveNuiSession();
 
         if (app.manifest.kind === 'tpk') {
@@ -711,6 +721,7 @@ export function createHost(options: CreateHostOptions): TvemuHost {
         const targetUrl = resolveAppUrl(app, httpServer.port());
         try {
             await engine.navigate(targetUrl);
+            display?.attach(engine);
         } catch (error) {
             running = null;
             registeredKeys = [];
@@ -1080,6 +1091,7 @@ export function createHost(options: CreateHostOptions): TvemuHost {
             }
         }
         const server = createHostHttpServer({
+            display,
             appStore,
             remoteAssetsDir: remoteUiAssetsDir(),
             nuiAssetsDir: options.nuiAssetsDir ?? nuiRendererAssetsDir(),
@@ -1138,6 +1150,7 @@ export function createHost(options: CreateHostOptions): TvemuHost {
             return;
         }
         stopping = true;
+        display?.attach(null);
         started = false;
         clearAllKeyRepeats();
         running = null;
