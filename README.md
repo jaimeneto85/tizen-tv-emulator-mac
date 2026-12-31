@@ -8,11 +8,19 @@ A clean-room, open-source Samsung Tizen TV web-app emulator for macOS, including
 
 ## Download the Mac beta
 
-1. On an Apple Silicon Mac running macOS 14 or later, download the `tvemu-…-macos-arm64.zip` file and `SHA256SUMS` from the same [GitHub release](https://github.com/jaimeneto85/tizen-tv-emulator-mac/releases).
-2. To verify the ZIP, run `shasum -a 256 -c SHA256SUMS` in the download directory. Extract the ZIP and move `tvemu.app` to Applications.
-3. Open the app. Choose **Try demo** or select a trusted `.wgt` or `.tpk` file. Allow the first Chromium M130 download to finish. The launcher verifies the download. Node.js and .NET are included.
+**For Apple Silicon Macs running macOS 14 or later. No Terminal or developer tools required.**
+
+1. Download the file ending in `-macos-arm64.zip` from the newest [GitHub beta release](https://github.com/jaimeneto85/tizen-tv-emulator-mac/releases).
+2. Double-click the ZIP in Finder. Drag `tvemu.app` into Applications.
+3. Double-click **tvemu** in Applications. Choose **Try demo** or select a trusted `.wgt` or `.tpk` file.
+
+The first launch downloads Chromium M130 and checks its integrity. Node.js and .NET are included.
 
 This beta is ad hoc signed and has no Developer ID signature or Apple notarization. macOS may ask you to confirm the app in **System Settings → Privacy & Security**. Only proceed if you trust the release. Keep Gatekeeper enabled. Run only trusted TV apps because they execute locally.
+
+### Optional download verification
+
+To check the ZIP before extracting it, download `SHA256SUMS` from the same release. Run `shasum -a 256 -c SHA256SUMS` in the directory containing both files.
 
 ## Beta releases
 
