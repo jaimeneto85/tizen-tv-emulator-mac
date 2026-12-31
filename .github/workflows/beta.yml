@@ -1,0 +1,96 @@
+name: macOS beta
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: tvemu-macos-beta
+  queue: max
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '14.0'
+    timeout-minutes: 35
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@f53f5227a9e83886ab598c617f3c170fab62f0d3
+        with:
+          version: '10.33.0'
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          dotnet-version: '9.0.x'
+      - name: Prepare the beta version
+        id: version
+        run: |
+          tag=$(node scripts/beta.mjs prepare)
+          node scripts/beta.mjs stamp "$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Build and test tvemu
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          test "$(uname -m)" = arm64
+          pnpm install --frozen-lockfile
+          pnpm run build
+          test -x native/video-plane/build/tvemu-video-plane
+          test "$(node packages/host/dist/cli.js --version)" = "${TAG#v}"
+          pnpm run typecheck
+          dotnet build dotnet/Tvemu.sln -c Release
+          test -s dotnet/artifacts/nui-host/Tvemu.NuiHost.dll
+          dotnet run --project dotnet/Tvemu.Tests -c Release --no-build
+          pnpm test
+      - name: Package the app and calculate SHA-256
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          bash scripts/package-macos.sh "${TAG#v}"
+          cd release
+          archive="tvemu-${TAG#v}-macos-arm64.zip"
+          unzip -tq "$archive"
+          shasum -a 256 "$archive" > SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: tvemu-macos
+          path: |
+            release/tvemu-*-macos-arm64.zip
+            release/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: tvemu-macos
+          path: release
+      - name: Publish verified beta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: node scripts/beta.mjs publish "$TAG"

@@ -1,8 +1,24 @@
 # tizen-tv-emulator-mac (`tvemu`)
 
+[![macOS beta](https://img.shields.io/github/v/release/jaimeneto85/tizen-tv-emulator-mac?include_prereleases&sort=semver&label=macOS%20beta)](https://github.com/jaimeneto85/tizen-tv-emulator-mac/releases)
+
 A clean-room, open-source Samsung Tizen TV web-app emulator for macOS, including Apple Silicon.
 
 `tvemu` runs Tizen web applications (`.wgt`) on Chromium driven over the Chrome DevTools Protocol, with `@tvemu/tizen-api` injected before app scripts, a remote control web UI, CLI control, and an optional SDB-compatible TCP bridge on port `26101`.
+
+## Download the Mac beta
+
+1. On an Apple Silicon Mac running macOS 14 or later, download the `tvemu-…-macos-arm64.zip` file and `SHA256SUMS` from the same [GitHub release](https://github.com/jaimeneto85/tizen-tv-emulator-mac/releases).
+2. To verify the ZIP, run `shasum -a 256 -c SHA256SUMS` in the download directory. Extract the ZIP and move `tvemu.app` to Applications.
+3. Open the app. Choose **Try demo** or select a trusted `.wgt` or `.tpk` file. Allow the first Chromium M130 download to finish. The launcher verifies the download. Node.js and .NET are included.
+
+This beta is ad hoc signed and has no Developer ID signature or Apple notarization. macOS may ask you to confirm the app in **System Settings → Privacy & Security**. Only proceed if you trust the release. Keep Gatekeeper enabled. Run only trusted TV apps because they execute locally.
+
+## Beta releases
+
+Every push to `main` that passes the build and tests gets a GitHub prerelease, starting with `v0.5.0` and incrementing the patch number. The workflow stamps all workspace manifests on a separate release commit whose parent is the tested source. It never pushes a version bump to `main`. Re-running the same source revision resumes its release or leaves a published release intact.
+
+The badge links to the release feed, including prereleases. To build the **exact** version of a downloaded app, use its release tag, for example `git fetch --tags && git switch --detach v0.5.0`, then follow the build steps below. The development manifests on `main` keep the base version. Verify a built tag with `pnpm tvemu --version`.
 
 ## Why the Official Emulator Does Not Run on Apple Silicon
 
@@ -14,13 +30,15 @@ Instead of booting the Tizen OS in an x86 VM, `tvemu` runs Tizen web apps inside
 
 - macOS on Apple Silicon (`arm64`) or Intel (`x64`), with Rosetta 2 enabled for milestones 69–85
 - Node.js >= 22
-- `pnpm`
+- `pnpm` 10.33.0
+- Xcode Command Line Tools for the Swift video helper and .NET 9 SDK for the NUI host
 
 ## Install & Build
 
 ```bash
-pnpm install
-pnpm -r run build
+pnpm install --frozen-lockfile
+pnpm run build
+dotnet build dotnet/Tvemu.sln -c Release
 ```
 
 Invoke the CLI via `pnpm tvemu <command>` or `node packages/host/dist/cli.js <command>`.
