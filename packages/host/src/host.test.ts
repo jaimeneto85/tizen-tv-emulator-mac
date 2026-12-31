@@ -474,30 +474,31 @@ describe('host server, key repeat, bridge routing, control auth, and run.json', 
             fake.triggerBindingCall({ id: 2, api: 'console', method: 'log', args: ['warn', 'low memory'] });
             fake.triggerBindingCall({ id: 3, api: 'application', method: 'hide', args: [] });
             fake.triggerBindingCall({ id: 4, api: 'unknown', method: 'nope', args: [] });
-            await new Promise((resolve) => setTimeout(resolve, 40));
+            await vi.waitFor(() => {
+                expect(fake.resolvedBindings).toContainEqual({ id: 1, ok: true });
+                expect(fake.resolvedBindings).toContainEqual({ id: 2, ok: true });
+                expect(fake.resolvedBindings).toContainEqual({ id: 3, ok: true });
+                expect(fake.resolvedBindings).toContainEqual({
+                    id: 4,
+                    ok: false,
+                    error: { name: 'NotSupportedError', message: 'Unsupported bridge call: unknown.nope' },
+                });
 
-            expect(fake.resolvedBindings).toContainEqual({ id: 1, ok: true });
-            expect(fake.resolvedBindings).toContainEqual({ id: 2, ok: true });
-            expect(fake.resolvedBindings).toContainEqual({ id: 3, ok: true });
-            expect(fake.resolvedBindings).toContainEqual({
-                id: 4,
-                ok: false,
-                error: { name: 'NotSupportedError', message: 'Unsupported bridge call: unknown.nope' },
-            });
-
-            expect(logs).toContain('[app:warn] low memory');
-            expect(logs).toContain('[host] application.hide');
-            expect(wsMessages.some((msg) => msg.type === 'log' && msg.level === 'warn' && msg.text === 'low memory')).toBe(true);
-            expect(
-                wsMessages.some(
-                    (msg) => msg.type === 'state' && msg.registeredKeys.includes('ColorF0Red') && msg.registeredKeys.includes('Info'),
-                ),
-            ).toBe(true);
+                expect(logs).toContain('[app:warn] low memory');
+                expect(logs).toContain('[host] application.hide');
+                expect(wsMessages.some((msg) => msg.type === 'log' && msg.level === 'warn' && msg.text === 'low memory')).toBe(true);
+                expect(
+                    wsMessages.some(
+                        (msg) => msg.type === 'state' && msg.registeredKeys.includes('ColorF0Red') && msg.registeredKeys.includes('Info'),
+                    ),
+                ).toBe(true);
+            }, { timeout: 2000 });
 
             fake.triggerBindingCall({ id: 5, api: 'application', method: 'exit', args: [] });
-            await new Promise((resolve) => setTimeout(resolve, 40));
-            expect(fake.resolvedBindings).toContainEqual({ id: 5, ok: true });
-            expect(await host.runningApp()).toBeNull();
+            await vi.waitFor(async () => {
+                expect(fake.resolvedBindings).toContainEqual({ id: 5, ok: true });
+                expect(await host.runningApp()).toBeNull();
+            }, { timeout: 2000 });
         } finally {
             ws.close();
             await host.stop();
@@ -578,8 +579,9 @@ describe('host server, key repeat, bridge routing, control auth, and run.json', 
             body: '{}',
         });
         expect(stopRes.status).toBe(200);
-        await new Promise((resolve) => setTimeout(resolve, 40));
-        expect(await readRunState(home)).toBeNull();
+        await vi.waitFor(async () => {
+            expect(await readRunState(home)).toBeNull();
+        }, { timeout: 2000 });
     });
 
     it('detects and replaces stale run.json with dead pid and protects live pid', async () => {
@@ -759,19 +761,20 @@ describe('host server, key repeat, bridge routing, control auth, and run.json', 
             wsMessages.push(JSON.parse(data.toString()) as RemoteUiServerMessage);
         });
         await new Promise<void>((resolve) => ws.once('open', resolve));
-        await new Promise((resolve) => setTimeout(resolve, 50));
 
         try {
-            expect(logs.some((line) => line.includes('APPROXIMATE') && line.includes('153.0.8010.12'))).toBe(true);
-            expect(
-                wsMessages.some(
-                    (msg) =>
-                        msg.type === 'log' &&
-                        msg.level === 'warn' &&
-                        msg.text.includes('APPROXIMATE') &&
-                        msg.text.includes('153.0.8010.12 instead of M76'),
-                ),
-            ).toBe(true);
+            await vi.waitFor(() => {
+                expect(logs.some((line) => line.includes('APPROXIMATE') && line.includes('153.0.8010.12'))).toBe(true);
+                expect(
+                    wsMessages.some(
+                        (msg) =>
+                            msg.type === 'log' &&
+                            msg.level === 'warn' &&
+                            msg.text.includes('APPROXIMATE') &&
+                            msg.text.includes('153.0.8010.12 instead of M76'),
+                    ),
+                ).toBe(true);
+            }, { timeout: 2000 });
         } finally {
             ws.close();
             await host.stop();
